@@ -1,0 +1,5 @@
+# Whitelist: the build context (repo root) contains only what the API image needs.
+# Keeps .venv, .git, data/, models/, tests and caches out -> fast builds, small context, no secrets.
+*
+!app/app.py
+!app/requirements.txt

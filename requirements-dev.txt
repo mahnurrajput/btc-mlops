@@ -1,0 +1,5 @@
+# Development / CI tools (never installed in the production image)
+-r requirements.txt
+pytest==9.2.0
+flake8==7.5.0
+black==26.10.1
