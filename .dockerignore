@@ -1,5 +1,7 @@
-# Whitelist: the build context (repo root) contains only what the API image needs.
-# Keeps .venv, .git, data/, models/, tests and caches out -> fast builds, small context, no secrets.
+# Whitelist: the build context (repo root) contains only what the images need.
+# Keeps .venv, .git, .env, data/, models/, tests and caches out -> fast builds, small context, no secrets.
 *
 !app/app.py
 !app/requirements.txt
+# airflow/Dockerfile installs the full pipeline requirements (requirements.txt -> app/requirements.txt)
+!requirements.txt

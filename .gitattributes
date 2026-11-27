@@ -1,0 +1,5 @@
+# Store and check out text files with LF so Dockerfiles/YAML/scripts work inside Linux containers
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pkl binary
