@@ -54,7 +54,7 @@ jobs:
   # ---------- B4: Continuous Delivery (build + push image to Docker Hub) ----------
   build-push:
     name: Build & Push Docker image
-    needs: lint-test   # only runs if lint + tests passed
+    needs: [lint-test, kfp-compile]   # only runs if lint, tests and KFP compile passed
     # Only for commits landing on main (never for pull requests)
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -81,5 +81,43 @@ jobs:
             ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest
             ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
           # Reuse layers between runs (GitHub Actions cache) -> faster rebuilds
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      # C2: image used by the Kubeflow pipeline components (ETL, features, training)
+      - name: Build and push pipeline image (Kubeflow components)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/btc-pipeline:latest
+            ${{ secrets.DOCKER_USERNAME }}/btc-pipeline:${{ github.sha }}
+          cache-from: type=gha,scope=pipeline
+          cache-to: type=gha,mode=max,scope=pipeline
+
+  # ---------- C2: verify the Kubeflow pipeline compiles to a YAML spec ----------
+  kfp-compile:
+    name: Compile Kubeflow pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install KFP SDK
+        run: pip install -r kubeflow/requirements.txt
+
+      - name: Compile pipeline
+        run: python kubeflow/btc_kfp_pipeline.py --output btc_kfp_pipeline.yaml
+
+      - name: Upload compiled spec
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc-kfp-pipeline-spec
+          path: btc_kfp_pipeline.yaml

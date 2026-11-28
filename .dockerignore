@@ -3,5 +3,7 @@
 *
 !app/app.py
 !app/requirements.txt
-# airflow/Dockerfile installs the full pipeline requirements (requirements.txt -> app/requirements.txt)
+# airflow/Dockerfile and src/Dockerfile install the full pipeline requirements
 !requirements.txt
+# src/Dockerfile (Kubeflow pipeline image) needs the ETL / features / training scripts
+!src/*.py
