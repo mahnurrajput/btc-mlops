@@ -25,6 +25,7 @@ x-airflow-common: &airflow-common
     MODEL_DIR: /opt/airflow/models
     SRC_DIR: /opt/airflow/src
     BTC_API_URL: http://api:5000
+    MAPE_THRESHOLD: "20"   # % — candidate models above this are not promoted
   volumes:
     - ./dags:/opt/airflow/dags
     - ./src:/opt/airflow/src:ro
