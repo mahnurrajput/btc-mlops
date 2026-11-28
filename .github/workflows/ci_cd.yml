@@ -7,10 +7,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Cancel an older run of the same branch/PR when a newer commit arrives
+# Cancel an older PR run when a newer commit arrives; runs on main (which push images) always finish
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE_NAME: btc-forecast
 
 permissions:
   contents: read
@@ -47,3 +50,36 @@ jobs:
 
       - name: Unit tests (pytest)
         run: pytest -v
+
+  # ---------- B4: Continuous Delivery (build + push image to Docker Hub) ----------
+  build-push:
+    name: Build & Push Docker image
+    needs: lint-test   # only runs if lint + tests passed
+    # Only for commits landing on main (never for pull requests)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push (tags - latest + commit SHA)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: app/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+            ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          # Reuse layers between runs (GitHub Actions cache) -> faster rebuilds
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
