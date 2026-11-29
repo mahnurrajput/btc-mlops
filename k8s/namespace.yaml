@@ -1,0 +1,11 @@
+# Part D1 — all Bitcoin-forecast objects live in one namespace, so the whole stack can be
+# inspected (or torn down) as a unit and never collides with anything else in the cluster:
+#   kubectl apply -f k8s/namespace.yaml
+#   kubectl -n btc-mlops get all
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: btc-mlops
+  labels:
+    name: btc-mlops
+    app.kubernetes.io/part-of: btc-forecast

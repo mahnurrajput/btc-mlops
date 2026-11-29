@@ -23,6 +23,8 @@ SRC_DIR = os.getenv("SRC_DIR", "/opt/airflow/src")
 DATA_DIR = os.getenv("DATA_DIR", "/opt/airflow/data")
 MODEL_DIR = os.getenv("MODEL_DIR", "/opt/airflow/models")
 API_URL = os.getenv("BTC_API_URL", "http://api:5000")
+# Shared secret for POST /reload (K8s Secret btc-secrets, Part D1). Empty -> no auth.
+RELOAD_TOKEN = os.getenv("RELOAD_TOKEN", "")
 MAPE_THRESHOLD = float(os.getenv("MAPE_THRESHOLD", "20"))  # percent
 
 RAW_CSV = f"{DATA_DIR}/btc_raw.csv"
@@ -99,7 +101,11 @@ with DAG(
     @task
     def reload_api(version: str):
         """Tell the Flask service to re-read the promoted model weights."""
-        resp = requests.post(f"{API_URL}/reload", timeout=60)
+        resp = requests.post(
+            f"{API_URL}/reload",
+            headers={"X-Reload-Token": RELOAD_TOKEN},
+            timeout=60,
+        )
         resp.raise_for_status()
         loaded = resp.json().get("model_version")
         if loaded != version:

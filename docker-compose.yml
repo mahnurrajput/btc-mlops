@@ -25,6 +25,7 @@ x-airflow-common: &airflow-common
     MODEL_DIR: /opt/airflow/models
     SRC_DIR: /opt/airflow/src
     BTC_API_URL: http://api:5000
+    RELOAD_TOKEN: ${RELOAD_TOKEN:-}
     MAPE_THRESHOLD: "20"   # % — candidate models above this are not promoted
   volumes:
     - ./dags:/opt/airflow/dags
@@ -48,6 +49,7 @@ services:
     environment:
       MODEL_STAGE: local
       LOG_LEVEL: INFO
+      RELOAD_TOKEN: ${RELOAD_TOKEN:-}
     volumes:
       - ./models:/app/models:ro
     restart: unless-stopped

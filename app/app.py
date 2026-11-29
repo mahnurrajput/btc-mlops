@@ -1,3 +1,4 @@
+import hmac
 import json
 import logging
 import math
@@ -102,7 +103,15 @@ def metrics():
 
 @app.route("/reload", methods=["POST"])
 def reload_model():
-    # Called by the Airflow DAG after retraining (Part C1)
+    # Called by the Airflow DAG after retraining (Part C1).
+    # RELOAD_TOKEN comes from the Kubernetes Secret (Part D1). Read per request so it
+    # can be rotated by a rollout; unset -> endpoint stays open for local development.
+    expected = os.getenv("RELOAD_TOKEN", "")
+    if expected:
+        provided = request.headers.get("X-Reload-Token", "")
+        if not hmac.compare_digest(provided, expected):
+            app.logger.warning("reload rejected: bad or missing X-Reload-Token")
+            return jsonify(error="unauthorized"), 401
     try:
         load_model()
         return jsonify(status="reloaded", model_version=state["version"])

@@ -79,3 +79,27 @@ def test_metrics(client):
 def test_predict_no_model(client):
     appmod.state["model"] = None
     assert client.post("/predict", json={}).status_code == 500
+
+
+# ---------- Part D1: POST /reload is guarded by the RELOAD_TOKEN secret ----------
+
+
+def test_reload_rejects_missing_or_wrong_token(client, monkeypatch):
+    monkeypatch.setenv("RELOAD_TOKEN", "s3cret")
+    assert client.post("/reload").status_code == 401
+    r = client.post("/reload", headers={"X-Reload-Token": "wrong"})
+    assert r.status_code == 401 and r.json["error"] == "unauthorized"
+
+
+def test_reload_accepts_valid_token(client, monkeypatch):
+    monkeypatch.setenv("RELOAD_TOKEN", "s3cret")
+    monkeypatch.setattr(appmod, "load_model", lambda: None)
+    r = client.post("/reload", headers={"X-Reload-Token": "s3cret"})
+    assert r.status_code == 200 and r.json["status"] == "reloaded"
+
+
+def test_reload_open_when_token_not_configured(client, monkeypatch):
+    # Local dev / docker-compose without a token set: endpoint stays usable
+    monkeypatch.delenv("RELOAD_TOKEN", raising=False)
+    monkeypatch.setattr(appmod, "load_model", lambda: None)
+    assert client.post("/reload").status_code == 200
