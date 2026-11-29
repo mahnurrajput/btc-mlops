@@ -1,0 +1,35 @@
+# Part D6 — NGINX Ingress: a single HTTP entry point routing the host
+# btc-forecast.local to the ClusterIP Service from D4 (which load-balances the pods).
+# This replaces the NodePort for normal access: one hostname, port 80, no node ports.
+#   minikube addons enable ingress
+#   kubectl apply -f k8s/ingress.yaml
+#   kubectl -n btc-mlops get ingress
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: btc-forecast-ingress
+  namespace: btc-mlops
+  labels:
+    app: btc-forecast
+    app.kubernetes.io/component: ingress
+  annotations:
+    # A cold pod can take a while to answer while SARIMAX work is CPU-throttled,
+    # so allow longer than NGINX's 60s default before returning 504.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
+spec:
+  # Provided by the minikube "ingress" addon (ingress-nginx controller)
+  ingressClassName: nginx
+  rules:
+    - host: btc-forecast.local
+      http:
+        paths:
+          # Prefix "/" sends every endpoint (/health, /predict, /metrics, /reload)
+          # to the same Service; the API already namespaces its own routes.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: btc-forecast
+                port:
+                  number: 80
