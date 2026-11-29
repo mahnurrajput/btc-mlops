@@ -1,0 +1,105 @@
+# Part D3 — the Flask + Gunicorn forecasting API as a highly available Deployment.
+# Configuration comes from the ConfigMap/Secret (D1) and model weights from the PVC (D2),
+# so this manifest describes behaviour only - nothing app-specific is baked into the image.
+#   kubectl apply -f k8s/deployment.yaml
+#   kubectl -n btc-mlops rollout status deployment/btc-forecast
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: btc-forecast
+  namespace: btc-mlops
+  labels:
+    app: btc-forecast
+    app.kubernetes.io/component: api
+spec:
+  # High availability: 3 pods, so losing one (or a node drain) never drops traffic.
+  # The HPA (D5) takes over this field at runtime with a 2-8 range.
+  replicas: 3
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: btc-forecast
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0   # never drop below 3 ready pods during a rollout
+      maxSurge: 1         # one extra pod at a time (the node has limited memory)
+  template:
+    metadata:
+      labels:
+        app: btc-forecast
+        app.kubernetes.io/component: api
+    spec:
+      securityContext:
+        # Matches the non-root user baked into app/Dockerfile (uid/gid 1001)
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+      containers:
+        - name: api
+          image: mahnurr/btc-forecast:latest
+          # Pre-pulled into the node (minikube image pull). Avoids a registry round trip
+          # every time the HPA adds a replica, which matters during the D5 load test.
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5000
+          # Every setting arrives as an environment variable from D1 - no values inline
+          envFrom:
+            - configMapRef:
+                name: btc-config
+            - secretRef:
+                name: btc-secrets
+          # Startup: cold start imports pandas/statsmodels and unpickles an ~9 MB SARIMAX
+          # model; on 2 shared CPUs that can exceed the liveness budget below and get the
+          # container killed mid-boot. While this probe runs, liveness and readiness are
+          # suspended, giving the app up to 150s to come up without weakening either.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+          # Liveness: restarts a container whose process is alive but wedged.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Readiness: holds a pod out of the Service endpoints until the Flask app has
+          # imported pandas/statsmodels and loaded the model, so no request hits a cold pod.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # Model artifacts from the PVC. Read-only: the API only ever reads weights;
+            # the Airflow retraining job is the single writer.
+            - name: models
+              mountPath: /app/models
+              readOnly: true
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: btc-models-pvc
