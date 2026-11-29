@@ -1,0 +1,29 @@
+# Part D2 helper — a short-lived pod that mounts the model volume so artifacts can be
+# loaded into it before the API rolls out (the image contains no model by design):
+#   kubectl apply -f k8s/model-seed-pod.yaml
+#   kubectl -n btc-mlops cp models/model.pkl    model-seed:/app/models/model.pkl
+#   kubectl -n btc-mlops cp models/metrics.json model-seed:/app/models/metrics.json
+#   kubectl -n btc-mlops delete pod model-seed
+# In steady state the Airflow DAG writes to this same volume and then calls POST /reload,
+# so this pod is only needed for the initial load or for manual inspection.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: model-seed
+  namespace: btc-mlops
+  labels:
+    app: btc-forecast
+    app.kubernetes.io/component: maintenance
+spec:
+  restartPolicy: Never
+  containers:
+    - name: shell
+      image: busybox:1.36
+      command: ["sh", "-c", "sleep 3600"]
+      volumeMounts:
+        - name: models
+          mountPath: /app/models
+  volumes:
+    - name: models
+      persistentVolumeClaim:
+        claimName: btc-models-pvc

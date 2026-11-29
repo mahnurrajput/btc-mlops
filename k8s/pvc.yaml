@@ -1,0 +1,25 @@
+# Part D2 — persistent storage for model artifacts and historical data.
+# The container image deliberately ships no model (see app/Dockerfile): model.pkl and
+# metrics.json live on this claim, mounted at /app/models by every API pod (Part D3).
+# Because the volume outlives pods, a retrained model survives restarts, rescheduling
+# and rollouts, and all replicas serve the same weights.
+#   kubectl apply -f k8s/pvc.yaml
+#   kubectl -n btc-mlops get pvc
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: btc-models-pvc
+  namespace: btc-mlops
+  labels:
+    app: btc-forecast
+    app.kubernetes.io/component: storage
+spec:
+  accessModes:
+    # Single-node cluster: ReadWriteOnce binds the volume to one node, and every replica
+    # scheduled on that node shares it. A multi-node cluster would need RWX (NFS/CSI).
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  # No storageClassName: the cluster default is used. On minikube that is "standard"
+  # (hostPath provisioner), which dynamically creates the backing PersistentVolume.
