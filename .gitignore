@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 .env
 logs/
+
+# Locust load-test output (D5) - regenerated per run, not source
+loadtest/results*.csv

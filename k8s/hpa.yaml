@@ -1,0 +1,48 @@
+# Part D5 — Horizontal Pod Autoscaler for the forecasting API.
+# Reads per-pod CPU from metrics-server and compares it with the Deployment's CPU *request*
+# (100m, see k8s/deployment.yaml), so a 60% target means ~60m of CPU per pod on average.
+#   kubectl apply -f k8s/hpa.yaml
+#   kubectl -n btc-mlops get hpa --watch
+# Note: once this HPA exists it owns .spec.replicas, so the idle cluster settles at
+# minReplicas (2), not the 3 declared in the Deployment.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: btc-forecast-hpa
+  namespace: btc-mlops
+  labels:
+    app: btc-forecast
+    app.kubernetes.io/component: autoscaler
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: btc-forecast
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  # Tuned for a short demo: react to load at once, but retreat slowly so a brief dip in
+  # traffic does not thrash the replica count.
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100        # may double the pod count ...
+          periodSeconds: 15
+        - type: Pods
+          value: 4          # ... or add 4 pods, whichever is larger
+          periodSeconds: 15
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 30

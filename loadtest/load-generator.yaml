@@ -1,0 +1,43 @@
+# Part D5 fallback load generator — runs inside the cluster, so it is not limited by the
+# `minikube service` tunnel on Windows. Each replica hammers the ClusterIP Service in a
+# tight loop. Use it if Locust cannot push CPU high enough:
+#   kubectl apply -f loadtest/load-generator.yaml
+#   kubectl -n btc-mlops get hpa --watch
+#   kubectl delete -f loadtest/load-generator.yaml     # stop the load
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: load-generator
+  namespace: btc-mlops
+  labels:
+    app: load-generator
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: load-generator
+  template:
+    metadata:
+      labels:
+        app: load-generator
+    spec:
+      containers:
+        - name: hammer
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              while true; do
+                wget -q -O /dev/null \
+                  --post-data='{"forecast_days":7}' \
+                  --header='Content-Type: application/json' \
+                  http://btc-forecast/predict || true
+              done
+          resources:
+            requests:
+              cpu: 20m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi

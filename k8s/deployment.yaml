@@ -61,8 +61,8 @@ spec:
               port: http
             initialDelaySeconds: 5
             periodSeconds: 5
-            timeoutSeconds: 3
-            failureThreshold: 30
+            timeoutSeconds: 5
+            failureThreshold: 60
           # Liveness: restarts a container whose process is alive but wedged.
           livenessProbe:
             httpGet:
@@ -70,8 +70,9 @@ spec:
               port: http
             initialDelaySeconds: 15
             periodSeconds: 10
-            timeoutSeconds: 3
-            failureThreshold: 3
+            timeoutSeconds: 5
+            # 6 x 10s: a CPU-throttled worker gets a full minute before being restarted
+            failureThreshold: 6
           # Readiness: holds a pod out of the Service endpoints until the Flask app has
           # imported pandas/statsmodels and loaded the model, so no request hits a cold pod.
           readinessProbe:
@@ -80,7 +81,7 @@ spec:
               port: http
             initialDelaySeconds: 5
             periodSeconds: 5
-            timeoutSeconds: 3
+            timeoutSeconds: 5
             failureThreshold: 3
           resources:
             requests:
